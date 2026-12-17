@@ -198,8 +198,13 @@ const legOf=(c,dest)=>{
 const legMin=(c,dest)=>({S:c.s,JAM:c.j,GUN:c.g,SAN:c.b,SIL:c.li})[dest];
 const destName={S:'서대문',JAM:'잠실',GUN:'군자',SAN:'상봉',SIL:'신림'};
 
+function displayedLeg(c,dest){
+  const leg=R.legs[legOf(c,dest).key];
+  return Array.isArray(leg?.pieces)&&leg.pieces.length?leg:null;
+}
+
 function drawLeg(c,dest,focused){
-  const L0=R.legs[legOf(c,dest).key];
+  const L0=displayedLeg(c,dest);
   if(!L0) return;
   const m=legMin(c,dest);
   const tip=(dest==='S'?'서대문 → '+c.n:dest==='SIL'?'신림 → '+c.n:c.n+' → '+destName[dest])+' '+m+'분';
@@ -228,13 +233,15 @@ function drawLeg(c,dest,focused){
 
 function legend(){
   const c=fc, f=c;
-  const desc=(dest)=>{
-    const l=R.legs[legOf(c,dest).key];
-    if(!l) return '';
+  const desc=(l)=>{
     if(l.kind!=='sub') return '<span class="lt" style="background:#868e96">'+(l.kind==='bus'?'지하철+버스':'도보')+'</span>';
     return l.pieces.filter(p=>LC[p.l]).map(p=>'<span class="lt" style="background:'+LC[p.l]+'">'+lname(p.l)+'</span>'+sn(p.f)+'→'+sn(p.t)).join(' ');
   };
-  const row=(label,dest,m)=>'<span class="leg">'+label+' <b>'+m+'분</b> '+desc(dest)+'</span>';
+  const row=(label,dest,m)=>{
+    const leg=displayedLeg(c,dest);
+    if(!leg) return '<span class="leg">'+label+' <b>저장된 '+m+'분</b> (경로 상세 없음 · 합계에는 반영)</span>';
+    return '<span class="leg">'+label+' <b>'+m+'분</b> '+desc(leg)+'</span>';
+  };
   let h='<b>'+f.rank+'위 '+f.n+(f.star?starCh[f.star]:'')+(f.lg?' ('+f.lg+')':'')+' 구간별 경로</b>';
   if(mode==='office'){
     h+=row('서대문 → '+f.n,'S',f.s);
@@ -248,8 +255,24 @@ function legend(){
   return h;
 }
 
+function selectedFocus(visible, focused){
+  if(focused?.on&&visible.includes(focused)) return focused;
+  return visible.find(c=>c.on)||null;
+}
+
+function selectFromRow(c,event){
+  const target=event.target;
+  // 라벨 클릭은 브라우저가 연결된 체크박스에 다시 전달한다.
+  // 그 전에 행을 다시 만들면 원래 체크박스의 토글이 사라진다.
+  if(target.tagName!=='INPUT'&&target.closest('label')) return;
+  c.on=target.tagName==='INPUT'?target.checked:true;
+  if(c.on) fc=c;
+  render();
+}
+
 function render(){
   const V=vis();
+  fc=selectedFocus(V,fc);
   const best = k => Math.min(...V.map(c=>k==='sum'||k==='max'?c[k]:c.t[k]));
   const rows = document.getElementById('rows');
   rows.innerHTML='';
@@ -260,11 +283,7 @@ function render(){
     tr.innerHTML=
       '<td><label><input type="checkbox" '+(c.on?'checked':'')+'><span class="rank" style="background:'+c.color+'">'+c.rank+'</span><span class="name">'+c.n+(c.star?starCh[c.star]:'')+'</span>'+(c.gn?'<span class="tag">강남</span>':'')+(c.lg?'<span class="tag lg">'+c.lg+'</span>':'')+'</label></td>'+
       cell('jamsil',c.t.jamsil)+cell('gunja',c.t.gunja)+cell('sangbong',c.t.sangbong)+cell('sillim',c.t.sillim)+cell('sum',c.sum)+cell('max',c.max);
-    tr.addEventListener('click',e=>{
-      if(e.target.tagName==='INPUT'){c.on=e.target.checked; if(c.on)fc=c;}
-      else{c.on=true;fc=c;}
-      render();
-    });
+    tr.addEventListener('click',e=>selectFromRow(c,e));
     rows.appendChild(tr);
   });
   const bb=mode==='office'?[36,28,39,77]:[72,56,78,77];
@@ -299,7 +318,7 @@ document.getElementById('top5').onclick=()=>{const V0=vis();C.forEach(c=>c.on=V0
 document.getElementById('gn').onclick=()=>{C.forEach(c=>c.on=!c.hide&&!!c.gn);fc=vis().find(c=>c.gn)||null;render();};
 document.getElementById('lg').onclick=()=>{C.forEach(c=>c.on=!c.hide&&!!c.lg);fc=vis().find(c=>c.lg)||null;render();};
 document.getElementById('inc').onchange=e=>{incl=e.target.checked;setMode(mode);};
-document.getElementById('none').onclick=()=>{C.forEach(c=>c.on=false);render();};
+document.getElementById('none').onclick=()=>{C.forEach(c=>c.on=false);fc=null;render();};
 
 const allPts=[...Object.values(SRC).map(s=>s.pos),...C.map(c=>c.pos)];
 const fit=()=>{map.invalidateSize();map.fitBounds(L.latLngBounds(allPts).pad(0.08),{paddingTopLeft:[110,10],paddingBottomRight:[70,10]});};
